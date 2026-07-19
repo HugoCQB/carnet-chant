@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Duk'n Altum</title>
+    <style>
+        body {
+            background-color: black;
+            color: white;
+            font-family: Arial, sans-serif;
+            padding: 20px;
+            max-width: 800px;
+            margin: 0 auto;
+        }
+        .bloc-titre {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-top: 60px;
+        }
+        .titre {
+            font-size: 35px;
+            color: white;
+            font-weight: bold;
+            text-decoration: none;
+        }
+        .paroles {
+            font-size: 20px;
+            line-height: 24pt;
+            margin-bottom: 100px;
+            white-space: pre-line;
+        }
+        .sommaire a {
+            color: yellow;
+            font-size: 16px;
+            text-decoration: none;
+            line-height: 1.6;
+        }
+        .sommaire a:hover {
+            text-decoration: underline;
+        }
+        hr {
+            border: 0;
+            border-top: 1px solid #444;
+            margin: 30px 0;
+        }
+        .btn-supprimer {
+            background-color: #cc0000;
+            color: white;
+            border: none;
+            padding: 5px 10px;
+            font-size: 14px;
+            cursor: pointer;
+            border-radius: 4px;
+        }
+        .btn-supprimer:hover {
+            background-color: #ff3333;
+        }
+        
+        /* Style de la zone d'ajout */
+        .zone-admin {
+            background-color: #111;
+            padding: 20px;
+            border: 1px solid #333;
+            border-radius: 8px;
+            margin-top: 20px;
+            margin-bottom: 40px; /* Espace avant le sommaire */
+        }
+        .zone-admin h2 { margin-top: 0; font-size: 20px; color: yellow; }
+        .form-group { margin-bottom: 15px; }
+        .form-group label { display: block; margin-bottom: 5px; font-weight: bold; }
+        .form-group input, .form-group textarea {
+            width: 100%;
+            padding: 10px;
+            background-color: #222;
+            border: 1px solid #444;
+            color: white;
+            font-family: Arial, sans-serif;
+            font-size: 16px;
+            box-sizing: border-box;
+            border-radius: 4px;
+        }
+        .btn-ajouter {
+            background-color: yellow;
+            color: black;
+            border: none;
+            padding: 10px 20px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            border-radius: 4px;
+            width: 100%;
+        }
+        .btn-ajouter:hover { background-color: #e6e600; }
+    </style>
+</head>
+<body>
+
+    <!-- FORMULAIRE D'AJOUT (Placé en haut) -->
+    <div class="zone-admin">
+        <h2>Ajouter un nouveau chant</h2>
+        <form id="form-ajout">
+            <div class="form-group">
+                <label for="titre-chant">Titre du chant :</label>
+                <input type="text" id="titre-chant" required placeholder="Ex: GLOIRE A TOI O DIEU">
+            </div>
+            <div class="form-group">
+                <label for="paroles-chant">Paroles :</label>
+                <textarea id="paroles-chant" rows="10" required placeholder="Écris ou colle les paroles normalement..."></textarea>
+            </div>
+            <button type="submit" class="btn-ajouter">Ajouter à la base de données</button>
+        </form>
+    </div>
+
+    <hr />
+
+    <h1>Sommaire</h1>
+    <div id="sommaire" class="sommaire"></div>
+
+    <hr />
+
+    <div id="conteneur-paroles"></div>
+
+    <script>
+        const zoneSommaire = document.getElementById('sommaire');
+        const zoneParoles = document.getElementById('conteneur-paroles');
+
+        // Charger les chants depuis l'API Node.js
+        function chargerChants() {
+            fetch('/api/chants')
+                .then(res => res.json())
+                .then(chants => {
+                    if (!Array.isArray(chants)) {
+                        console.error("Le serveur n'a pas renvoyé un tableau. Reçu à la place :", chants);
+                        zoneSommaire.innerHTML = `<em style="color: red;">Erreur serveur : ${chants.error || "Format invalide"}</em>`;
+                        return;
+                    }
+
+                    zoneSommaire.innerHTML = "";
+                    zoneParoles.innerHTML = "";
+
+                    if (chants.length === 0) {
+                        zoneSommaire.innerHTML = "<em>Aucun chant dans la base de données pour le moment.</em>";
+                        return;
+                    }
+
+                    chants.forEach(chant => {
+                        const idUnique = `chant-${chant.id}`;
+                        zoneSommaire.innerHTML += `<a href="#${idUnique}">${chant.titre}</a><br />`;
+                        zoneParoles.innerHTML += `
+                            <div class="bloc-titre">
+                                <a class="titre" id="${idUnique}" href="#">${chant.titre}</a>
+                                <button class="btn-supprimer" onclick="supprimerChant(${chant.id})">Supprimer</button>
+                            </div>
+                            <div class="paroles">${chant.paroles}</div>
+                        `;
+                    });
+                })
+                .catch(err => console.error("Erreur de chargement :", err));
+        }
+
+        // Supprimer un chant
+        function supprimerChant(id) {
+            if (confirm("Es-tu sûr de vouloir supprimer ce chant de la base de données ?")) {
+                fetch(`/api/chants/${id}`, {
+                    method: 'DELETE'
+                })
+                .then(res => {
+                    if (!res.ok) throw new Error("Erreur lors de la suppression");
+                    return res.json();
+                })
+                .then(() => {
+                    chargerChants(); // Rafraîchir l'affichage
+                })
+                .catch(err => console.error("Erreur de suppression :", err));
+            }
+        }
+
+        // Envoi d'un nouveau chant à l'API
+        document.getElementById('form-ajout').addEventListener('submit', function(e) {
+            e.preventDefault();
+
+            const titre = document.getElementById('titre-chant').value;
+            const paroles = document.getElementById('paroles-chant').value;
+
+            fetch('/api/chants', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ titre, paroles })
+            })
+            .then(res => {
+                if (!res.ok) throw new Error("Le serveur a renvoyé une erreur");
+                return res.json();
+            })
+            .then(data => {
+                chargerChants();
+                document.getElementById('form-ajout').reset();
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            })
+            .catch(err => console.error("Erreur lors de l'ajout :", err));
+        });
+
+        // Premier chargement de la page
+        chargerChants();
+    </script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "name": "carnet-chants",
+  "version": "1.0.0",
+  "main": "server.js",
+  "type": "module",
+  "dependencies": {
+    "@supabase/supabase-js": "^2.110.7",
+    "dotenv": "^17.4.2",
+    "express": "^4.19.2",
+    "sqlite3": "^5.1.7"
+  }
+}
