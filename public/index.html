@@ -12,11 +12,37 @@
             max-width: 800px;
             margin: 0 auto;
         }
+
+        /* Barre d'accès rapide A-Z */
+        .alphabet-nav {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 20px;
+            justify-content: center;
+        }
+        .alphabet-nav a {
+            color: yellow;
+            font-size: 16px;
+            font-weight: bold;
+            text-decoration: none;
+            padding: 4px 8px;
+            border: 1px solid #333;
+            border-radius: 4px;
+            background-color: #111;
+        }
+        .alphabet-nav a:hover {
+            background-color: yellow;
+            color: black;
+        }
+
         .bloc-titre {
             display: flex;
             align-items: center;
             justify-content: space-between;
-            margin-top: 60px;
+            margin-top: 40px;
+            /* Espace de décalage pour le scroll d'ancre */
+            scroll-margin-top: 20px; 
         }
         .titre {
             font-size: 35px;
@@ -24,20 +50,33 @@
             font-weight: bold;
             text-decoration: none;
         }
+
+        /* Espacement massif pour ne pas voir 2 chants en même temps */
+        .bloc-chant {
+            margin-bottom: 100vh; /* 100% de la hauteur de l'écran */
+        }
+
         .paroles {
             font-size: 20px;
             line-height: 24pt;
-            margin-bottom: 100px;
+            margin-top: 20px;
             white-space: pre-line;
         }
         .sommaire a {
             color: yellow;
             font-size: 16px;
             text-decoration: none;
-            line-height: 1.6;
+            line-height: 1.8;
         }
         .sommaire a:hover {
             text-decoration: underline;
+        }
+        .sommaire h2 {
+            color: #888;
+            font-size: 20px;
+            margin-top: 15px;
+            margin-bottom: 5px;
+            border-bottom: 1px solid #333;
         }
         hr {
             border: 0;
@@ -64,7 +103,7 @@
             border: 1px solid #333;
             border-radius: 8px;
             margin-top: 20px;
-            margin-bottom: 40px; /* Espace avant le sommaire */
+            margin-bottom: 40px;
         }
         .zone-admin h2 { margin-top: 0; font-size: 20px; color: yellow; }
         .form-group { margin-bottom: 15px; }
@@ -96,7 +135,7 @@
 </head>
 <body>
 
-    <!-- FORMULAIRE D'AJOUT (Placé en haut) -->
+    <!-- FORMULAIRE D'AJOUT -->
     <div class="zone-admin">
         <h2>Ajouter un nouveau chant</h2>
         <form id="form-ajout">
@@ -106,13 +145,16 @@
             </div>
             <div class="form-group">
                 <label for="paroles-chant">Paroles :</label>
-                <textarea id="paroles-chant" rows="10" required placeholder="Écris ou colle les paroles normalement..."></textarea>
+                <textarea id="paroles-chant" rows="8" required placeholder="Écris ou colle les paroles normalement..."></textarea>
             </div>
             <button type="submit" class="btn-ajouter">Ajouter à la base de données</button>
         </form>
     </div>
 
     <hr />
+
+    <!-- ANNAIRE ALPHABÉTIQUE (A-Z) -->
+    <div id="alphabet-nav" class="alphabet-nav"></div>
 
     <h1>Sommaire</h1>
     <div id="sommaire" class="sommaire"></div>
@@ -122,8 +164,19 @@
     <div id="conteneur-paroles"></div>
 
     <script>
+        const zoneAlphabet = document.getElementById('alphabet-nav');
         const zoneSommaire = document.getElementById('sommaire');
         const zoneParoles = document.getElementById('conteneur-paroles');
+
+        // Générer la barre d'alphabet A-Z
+        function genererAlphabet() {
+            let htmlNav = "";
+            for (let i = 65; i <= 90; i++) {
+                const lettre = String.fromCharCode(i);
+                htmlNav += `<a href="#section-${lettre}">${lettre}</a>`;
+            }
+            zoneAlphabet.innerHTML = htmlNav;
+        }
 
         // Charger les chants depuis l'API Node.js
         function chargerChants() {
@@ -131,7 +184,7 @@
                 .then(res => res.json())
                 .then(chants => {
                     if (!Array.isArray(chants)) {
-                        console.error("Le serveur n'a pas renvoyé un tableau. Reçu à la place :", chants);
+                        console.error("Le serveur n'a pas renvoyé un tableau :", chants);
                         zoneSommaire.innerHTML = `<em style="color: red;">Erreur serveur : ${chants.error || "Format invalide"}</em>`;
                         return;
                     }
@@ -144,15 +197,30 @@
                         return;
                     }
 
+                    let derniereLettre = "";
+
                     chants.forEach(chant => {
+                        const premiereLettre = chant.titre.trim().charAt(0).toUpperCase();
                         const idUnique = `chant-${chant.id}`;
+
+                        // Si on change de lettre initiale, créer une sous-section d'annuaire
+                        if (premiereLettre !== derniereLettre && premiereLettre.match(/[A-Z]/)) {
+                            derniereLettre = premiereLettre;
+                            zoneSommaire.innerHTML += `<h2 id="section-${derniereLettre}">${derniereLettre}</h2>`;
+                        }
+
+                        // Lien vers le chant dans le sommaire
                         zoneSommaire.innerHTML += `<a href="#${idUnique}">${chant.titre}</a><br />`;
+
+                        // Bloc du chant avec grande marge d'isolement (100vh)
                         zoneParoles.innerHTML += `
-                            <div class="bloc-titre">
-                                <a class="titre" id="${idUnique}" href="#">${chant.titre}</a>
-                                <button class="btn-supprimer" onclick="supprimerChant(${chant.id})">Supprimer</button>
+                            <div class="bloc-chant">
+                                <div class="bloc-titre">
+                                    <a class="titre" id="${idUnique}" href="#">${chant.titre}</a>
+                                    <button class="btn-supprimer" onclick="supprimerChant(${chant.id})">Supprimer</button>
+                                </div>
+                                <div class="paroles">${chant.paroles}</div>
                             </div>
-                            <div class="paroles">${chant.paroles}</div>
                         `;
                     });
                 })
@@ -170,7 +238,7 @@
                     return res.json();
                 })
                 .then(() => {
-                    chargerChants(); // Rafraîchir l'affichage
+                    chargerChants();
                 })
                 .catch(err => console.error("Erreur de suppression :", err));
             }
@@ -200,7 +268,8 @@
             .catch(err => console.error("Erreur lors de l'ajout :", err));
         });
 
-        // Premier chargement de la page
+        // Initialisation
+        genererAlphabet();
         chargerChants();
     </script>
 </body>
