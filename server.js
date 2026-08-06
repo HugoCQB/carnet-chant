@@ -5,7 +5,8 @@ import { fileURLToPath } from 'url';
 import path from 'path';
 
 const app = express();
-const PORT = 3000;
+const PORT = process.env.PORT || 3000;
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "admin123";
 
 // === CONFIGURATION SUPABASE ===
 const SUPABASE_URL = process.env.SUPABASE_URL;
@@ -13,14 +14,22 @@ const SUPABASE_KEY = process.env.SUPABASE_KEY;
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
-
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
-// 1. API : Récupérer tous les chants (triés par titre)
+// Middleware de vérification du mot de passe admin
+const verifierAdmin = (req, res, next) => {
+    const mdpRecu = req.headers['x-admin-password'];
+    if (!mdpRecu || mdpRecu !== ADMIN_PASSWORD) {
+        return res.status(401).json({ error: "Mot de passe administrateur incorrect ou manquant." });
+    }
+    next();
+};
+
+// 1. API : Récupérer tous les chants (Public)
 app.get('/api/chants', async (req, res) => {
     const { data, error } = await supabase
         .from('chants')
@@ -33,8 +42,8 @@ app.get('/api/chants', async (req, res) => {
     res.json(data);
 });
 
-// 2. API : Ajouter un nouveau chant
-app.post('/api/chants', async (req, res) => {
+// 2. API : Ajouter un nouveau chant (Protégé)
+app.post('/api/chants', verifierAdmin, async (req, res) => {
     const { titre, paroles } = req.body;
     if (!titre || !paroles) {
         return res.status(400).json({ error: "Le titre et les paroles sont requis." });
@@ -51,14 +60,14 @@ app.post('/api/chants', async (req, res) => {
     res.json(data[0]);
 });
 
-// 3. API : Supprimer un chant par son ID
-app.delete('/api/chants/:id', async (req, res) => {
+// 3. API : Supprimer un chant par son ID (Protégé)
+app.delete('/api/chants/:id', verifierAdmin, async (req, res) => {
     const { id } = req.params;
 
     const { error } = await supabase
         .from('chants')
         .delete()
-        .eq('id', Number(id)); // Force la conversion en nombre pour PostgreSQL
+        .eq('id', Number(id));
 
     if (error) {
         return res.status(500).json({ error: error.message });

@@ -41,7 +41,6 @@
             align-items: center;
             justify-content: space-between;
             margin-top: 40px;
-            /* Espace de décalage pour le scroll d'ancre */
             scroll-margin-top: 20px; 
         }
         .titre {
@@ -51,9 +50,9 @@
             text-decoration: none;
         }
 
-        /* Espacement massif pour ne pas voir 2 chants en même temps */
+        /* Espacement massif pour isoler chaque chant */
         .bloc-chant {
-            margin-bottom: 100vh; /* 100% de la hauteur de l'écran */
+            margin-bottom: 100vh;
         }
 
         .paroles {
@@ -96,7 +95,7 @@
             background-color: #ff3333;
         }
         
-        /* Style de la zone d'ajout */
+        /* Style de la zone d'administration */
         .zone-admin {
             background-color: #111;
             padding: 20px;
@@ -135,8 +134,17 @@
 </head>
 <body>
 
-    <!-- FORMULAIRE D'AJOUT -->
+    <!-- FORMULAIRE D'ADMINISTRATION -->
     <div class="zone-admin">
+        <h2>Administration</h2>
+        <div class="form-group">
+            <label for="admin-pass">Mot de passe administrateur :</label>
+            <input type="password" id="admin-pass" placeholder="Entrez le mot de passe pour ajouter ou supprimer">
+            <div id="status-message" style="margin-top: 8px; font-weight: bold; min-height: 20px;"></div>
+        </div>
+        
+        <hr style="border-top: 1px dashed #333; margin: 20px 0;" />
+
         <h2>Ajouter un nouveau chant</h2>
         <form id="form-ajout">
             <div class="form-group">
@@ -153,7 +161,7 @@
 
     <hr />
 
-    <!-- ANNAIRE ALPHABÉTIQUE (A-Z) -->
+    <!-- ANNUAIRE ALPHABÉTIQUE (A-Z) -->
     <div id="alphabet-nav" class="alphabet-nav"></div>
 
     <h1>Sommaire</h1>
@@ -167,6 +175,15 @@
         const zoneAlphabet = document.getElementById('alphabet-nav');
         const zoneSommaire = document.getElementById('sommaire');
         const zoneParoles = document.getElementById('conteneur-paroles');
+        const adminPassInput = document.getElementById('admin-pass');
+        const statusMsg = document.getElementById('status-message');
+
+        // Affichage temporaire des messages de retour
+        function showMessage(msg, isError = false) {
+            statusMsg.textContent = msg;
+            statusMsg.style.color = isError ? '#ff3333' : '#00cc00';
+            setTimeout(() => { statusMsg.textContent = ""; }, 3000);
+        }
 
         // Générer la barre d'alphabet A-Z
         function genererAlphabet() {
@@ -203,16 +220,13 @@
                         const premiereLettre = chant.titre.trim().charAt(0).toUpperCase();
                         const idUnique = `chant-${chant.id}`;
 
-                        // Si on change de lettre initiale, créer une sous-section d'annuaire
                         if (premiereLettre !== derniereLettre && premiereLettre.match(/[A-Z]/)) {
                             derniereLettre = premiereLettre;
                             zoneSommaire.innerHTML += `<h2 id="section-${derniereLettre}">${derniereLettre}</h2>`;
                         }
 
-                        // Lien vers le chant dans le sommaire
                         zoneSommaire.innerHTML += `<a href="#${idUnique}">${chant.titre}</a><br />`;
 
-                        // Bloc du chant avec grande marge d'isolement (100vh)
                         zoneParoles.innerHTML += `
                             <div class="bloc-chant">
                                 <div class="bloc-titre">
@@ -229,18 +243,32 @@
 
         // Supprimer un chant
         function supprimerChant(id) {
+            const mdp = adminPassInput.value;
+            if (!mdp) {
+                showMessage("Mot de passe requis !", true);
+                adminPassInput.focus();
+                return;
+            }
+
             if (confirm("Es-tu sûr de vouloir supprimer ce chant de la base de données ?")) {
                 fetch(`/api/chants/${id}`, {
-                    method: 'DELETE'
+                    method: 'DELETE',
+                    headers: {
+                        'x-admin-password': mdp
+                    }
                 })
-                .then(res => {
-                    if (!res.ok) throw new Error("Erreur lors de la suppression");
-                    return res.json();
+                .then(async res => {
+                    const data = await res.json();
+                    if (res.status === 401) throw new Error("Mot de passe administrateur incorrect !");
+                    if (!res.ok) throw new Error(data.error || "Erreur lors de la suppression");
+                    return data;
                 })
                 .then(() => {
+                    showMessage("Chant supprimé avec succès !");
+                    adminPassInput.value = "";
                     chargerChants();
                 })
-                .catch(err => console.error("Erreur de suppression :", err));
+                .catch(err => showMessage(err.message, true));
             }
         }
 
@@ -248,24 +276,38 @@
         document.getElementById('form-ajout').addEventListener('submit', function(e) {
             e.preventDefault();
 
+            const mdp = adminPassInput.value;
+            if (!mdp) {
+                showMessage("Mot de passe requis !", true);
+                adminPassInput.focus();
+                return;
+            }
+
             const titre = document.getElementById('titre-chant').value;
             const paroles = document.getElementById('paroles-chant').value;
 
             fetch('/api/chants', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 
+                    'Content-Type': 'application/json',
+                    'x-admin-password': mdp
+                },
                 body: JSON.stringify({ titre, paroles })
             })
-            .then(res => {
-                if (!res.ok) throw new Error("Le serveur a renvoyé une erreur");
-                return res.json();
+            .then(async res => {
+                const data = await res.json();
+                if (res.status === 401) throw new Error("Mot de passe administrateur incorrect !");
+                if (!res.ok) throw new Error(data.error || "Erreur lors de l'ajout");
+                return data;
             })
-            .then(data => {
+            .then(() => {
+                showMessage("Chant ajouté avec succès !");
+                adminPassInput.value = "";
                 chargerChants();
                 document.getElementById('form-ajout').reset();
                 window.scrollTo({ top: 0, behavior: 'smooth' });
             })
-            .catch(err => console.error("Erreur lors de l'ajout :", err));
+            .catch(err => showMessage(err.message, true));
         });
 
         // Initialisation
